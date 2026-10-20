@@ -18,10 +18,69 @@ class ResolveStaging
     {
         $this->params = $params;
         if (Config::get('mix.driver.cdn.url') && Config::get('mix.force_staging')) {
+            if ($params['vite'] ?? false) {
+                $url = $this->resolveViteUrl('develop');
+
+                if ($url !== null) {
+                    return $url;
+                }
+
+                return $next($params);
+            }
+
             return $this->buildUrl('develop', $params['filename']) . '?module=' . explode('/', $params['package'])[1] . '&cache=' . now()->format('Ymdhis');
         }
 
         return $next($params);
+    }
+
+    /**
+     * Resolve a Vite-built asset through its manifest on staging. Vite hashes
+     * the output filename, so the manifest must be read even on the forced
+     * staging path, which otherwise returns the unhashed filename that would
+     * 404. The resolved URL is cached briefly to avoid fetching the manifest
+     * on every request. Returns null when the manifest cannot resolve the
+     * file, so the caller can fall through to the next resolver.
+     */
+    protected function resolveViteUrl($version)
+    {
+        $minutes = max((int) Config::get('mix.driver.cdn.develop_cache_minutes', 30), 1);
+        $cacheKey = 'mix:staging:vite:' . md5($this->params['package'] . $this->params['filename']);
+
+        $url = Cache::remember($cacheKey, now()->addMinutes($minutes), fn () => $this->getViteUrl($version));
+
+        if ($url) {
+            return $url;
+        }
+
+        Cache::forget($cacheKey);
+
+        return null;
+    }
+
+    protected function getViteUrl($version)
+    {
+        $manifest = $this->getViteManifest($version);
+        $key = '/' . ltrim($this->params['filename'], '/');
+
+        if (isset($manifest[$key])) {
+            return $this->buildUrl($version, $manifest[$key]);
+        }
+
+        return null;
+    }
+
+    protected function getViteManifest($version)
+    {
+        $path = $this->buildUrl($version, 'vite-manifest.json?time=' . now()->format('YmdHis'));
+
+        try {
+            $manifest = Http::get($path)->json();
+
+            return $manifest ?: [];
+        } catch (\Exception $e) {
+            return [];
+        }
     }
 
     protected function buildUrl($version, $path)
