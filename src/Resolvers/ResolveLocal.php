@@ -57,6 +57,31 @@ class ResolveLocal
         return join('/', $filePath);
     }
 
+    /**
+     * Determine whether a path points to an existing file inside the package's asset
+     * directory, after resolving symlinks and relative segments.
+     *
+     * @param  array  $params
+     * @param  string  $path
+     * @return bool
+     */
+    public function containsFile($params, $path)
+    {
+        $requested = $params['package'] . '/' . $path;
+
+        if (Str::contains($requested, "\0") || in_array('..', explode('/', $requested), true)) {
+            return false;
+        }
+
+        $directory = realpath($this->getFilePath($params, ''));
+        $file = realpath($this->getFilePath($params, $path));
+
+        return $directory !== false
+            && $file !== false
+            && is_file($file)
+            && Str::startsWith($file, rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
+    }
+
     protected function getManifest($params)
     {
         if ($params['forceLocal'] ?? false) {

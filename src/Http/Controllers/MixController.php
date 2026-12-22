@@ -46,12 +46,16 @@ class MixController
             );
         };
 
+        if (!$local->containsFile(['package' => join('/', [$vendor, $package])], $path)) {
+            throw new NotFoundHttpException('File not found.');
+        }
+
         if ($local->exists($params = ['package' => join('/', [$vendor, $package]), 'filename' => $path])) {
             return $showResource($local, $params);
         } else if ($local->exists($params = ['package' => join('/', [$vendor, $package]), 'filename' => $path, 'forceLocal' => true])) {
             return $showResource($local, $params);
         } else {
-            return new NotFoundHttpException('File not found.');
+            throw new NotFoundHttpException('File not found.');
         }
     }
 }
